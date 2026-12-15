@@ -1,0 +1,44 @@
+name: MERN laboratory verification
+on:
+  push:
+    paths:
+      - 'experiments/**'
+      - '.github/workflows/mern-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: experiments
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: experiments/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Run real MongoDB and browser tests
+        run: |
+          npm run server > server.log 2>&1 &
+          npm run dev > vite.log 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:5071/api/products >/dev/null && curl -fsS http://127.0.0.1:5070 >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:5071/api/products >/dev/null
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-browser-evidence
+          path: |
+            experiments/screenshots/
+            experiments/server.log
+            experiments/vite.log
+          retention-days: 30
